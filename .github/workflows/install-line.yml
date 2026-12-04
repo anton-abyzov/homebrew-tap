@@ -29,22 +29,42 @@ jobs:
           ls /Volumes
           exit 1
       - name: Run it again with the app in Applications
+        shell: bash
         run: |
+          set -euo pipefail
+          # Clicking Install in the app's prompt is not automated here; the copy stands in for it.
           app="$(ls -d /Volumes/SpecWithCode*/SpecWithCode.app | head -1)"
           pkill -f "/Volumes/SpecWithCode.*/SpecWithCode.app" || true
           sleep 3
           ditto "$app" /Applications/SpecWithCode.app
           curl -fsSL "${{ inputs.script_url }}" | bash 2>&1 | tee again.log
           grep -q "already installed at /Applications/SpecWithCode.app" again.log
+          for i in $(seq 1 12); do
+            if pgrep -f "^/Applications/SpecWithCode.app/Contents/MacOS/SpecWithCode" >/dev/null; then
+              echo "running from Applications after $((i * 5))s"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "SpecWithCode did not start from Applications within 60s."
+          exit 1
   linux:
     runs-on: ubuntu-24.04
     steps:
       - name: Dry run
         run: curl -fsSL "${{ inputs.script_url }}" | bash -s -- --dry-run
       - name: Run the one-line install (checks the release signature, then runs the release installer)
+        shell: bash
         run: |
-          curl -fsSL "${{ inputs.script_url }}" | bash 2>&1 | tee install.log || true
+          set -euo pipefail
+          curl -fsSL "${{ inputs.script_url }}" | bash 2>&1 | tee install.log
           grep -q "Running the release's installer" install.log
+      - name: The installed command runs
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.local/bin:$PATH"
+          specwithcode --version
       - name: A mirror with a changed installer is refused
         run: |
           mkdir mirror && cd mirror
