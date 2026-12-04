@@ -16,6 +16,8 @@ jobs:
       - name: Install with the documented command
         run: brew install --cask anton-abyzov/tap/specwithcode
       - name: Style and audit
+        env:
+          HOMEBREW_GITHUB_API_TOKEN: ${{ github.token }}
         run: |
           brew style --cask anton-abyzov/tap/specwithcode
           brew audit --cask --online anton-abyzov/tap/specwithcode
