@@ -1,0 +1,26 @@
+name: Install line on a clean Mac
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install-line:
+    runs-on: macos-15
+    steps:
+      - name: Run the one-line install
+        run: curl -fsSL https://specwithcode.com/install.sh | bash
+      - name: Wait for the app to install itself
+        run: |
+          for i in $(seq 1 30); do
+            if [ -d /Applications/SpecWithCode.app ] || [ -d "$HOME/Applications/SpecWithCode.app" ]; then
+              echo "installed after $((i * 5))s"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "The app was not in an Applications folder after 150s."
+          ls /Volumes; pgrep -lf SpecWithCode || true
+          exit 1

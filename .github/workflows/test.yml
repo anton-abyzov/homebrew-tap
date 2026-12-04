@@ -1,0 +1,40 @@
+name: Test cask
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cask:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tap this checkout
+        run: |
+          mkdir -p "$(brew --repository)/Library/Taps/anton-abyzov"
+          ln -s "$GITHUB_WORKSPACE" "$(brew --repository)/Library/Taps/anton-abyzov/homebrew-tap"
+      - name: Style and audit
+        run: |
+          brew style --cask anton-abyzov/tap/specwithcode
+          brew audit --cask --online anton-abyzov/tap/specwithcode
+      - name: Install
+        run: brew install --cask anton-abyzov/tap/specwithcode
+      - name: Check the installed app
+        run: |
+          test -d /Applications/SpecWithCode.app
+          codesign --verify --deep --strict /Applications/SpecWithCode.app
+          codesign -dv /Applications/SpecWithCode.app 2>&1 | grep -q "TeamIdentifier=NMCB2JZ7QG"
+          spctl --assess --type execute /Applications/SpecWithCode.app
+          installed="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /Applications/SpecWithCode.app/Contents/Info.plist)"
+          expected="$(sed -n 's/^  version "\(.*\)"$/\1/p' Casks/specwithcode.rb)"
+          echo "installed ${installed}, cask ${expected}"
+          test "$installed" = "$expected"
+      - name: Uninstall
+        run: |
+          brew uninstall --cask anton-abyzov/tap/specwithcode
+          test ! -e /Applications/SpecWithCode.app
