@@ -1,26 +1,63 @@
-name: Install line on a clean Mac
+name: Install line on clean machines
 
 on:
   workflow_dispatch:
+    inputs:
+      script_url:
+        description: URL of the install script to run
+        default: https://specwithcode.com/install.sh
 
 permissions:
   contents: read
 
 jobs:
-  install-line:
+  mac:
     runs-on: macos-15
     steps:
       - name: Run the one-line install
-        run: curl -fsSL https://specwithcode.com/install.sh | bash
-      - name: Wait for the app to install itself
+        run: curl -fsSL "${{ inputs.script_url }}" | bash
+      - name: The verified app is running from its disk image, waiting for Install
         run: |
-          for i in $(seq 1 30); do
-            if [ -d /Applications/SpecWithCode.app ] || [ -d "$HOME/Applications/SpecWithCode.app" ]; then
-              echo "installed after $((i * 5))s"
+          for i in $(seq 1 12); do
+            if pgrep -f "/Volumes/SpecWithCode.*/SpecWithCode.app/Contents/MacOS/SpecWithCode" >/dev/null; then
+              echo "running from the disk image after $((i * 5))s"
               exit 0
             fi
             sleep 5
           done
-          echo "The app was not in an Applications folder after 150s."
-          ls /Volumes; pgrep -lf SpecWithCode || true
+          echo "SpecWithCode did not start from the disk image within 60s."
+          ls /Volumes
           exit 1
+      - name: Run it again with the app in Applications
+        run: |
+          app="$(ls -d /Volumes/SpecWithCode*/SpecWithCode.app | head -1)"
+          pkill -f "/Volumes/SpecWithCode.*/SpecWithCode.app" || true
+          sleep 3
+          ditto "$app" /Applications/SpecWithCode.app
+          curl -fsSL "${{ inputs.script_url }}" | bash 2>&1 | tee again.log
+          grep -q "already installed at /Applications/SpecWithCode.app" again.log
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Dry run
+        run: curl -fsSL "${{ inputs.script_url }}" | bash -s -- --dry-run
+      - name: Run the one-line install (checks the release signature, then runs the release installer)
+        run: |
+          curl -fsSL "${{ inputs.script_url }}" | bash 2>&1 | tee install.log || true
+          grep -q "Running the release's installer" install.log
+      - name: A mirror with a changed installer is refused
+        run: |
+          mkdir mirror && cd mirror
+          base=https://github.com/anton-abyzov/specwithcode/releases/latest/download
+          for f in SHA256SUMS SHA256SUMS.asc specwithcode-release-key.asc install.sh; do curl -fsSL -o "$f" "$base/$f"; done
+          echo "echo tampered" >> install.sh
+          sha256sum install.sh | awk '{print $1"  install.sh"}' > SHA256SUMS
+          python3 -m http.server 8443 >/dev/null 2>&1 &
+          sleep 1
+          curl -fsSL "${{ inputs.script_url }}" -o ../script.sh
+          # The script only takes https mirrors, so it must stop before downloading anything.
+          if SPECWITHCODE_RELEASE_BASE_URL=http://127.0.0.1:8443 bash ../script.sh; then exit 1; fi
+          # The same files as a local release need test mode; the signature check must refuse them.
+          out="$(SPECWITHCODE_INSTALL_TEST=1 SPECWITHCODE_RELEASE_BASE_URL="file://$PWD" bash ../script.sh 2>&1 || true)"
+          echo "$out"
+          echo "$out" | grep -q "not signed by SpecWithCode's release key"
