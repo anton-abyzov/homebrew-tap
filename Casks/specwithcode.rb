@@ -1,6 +1,6 @@
 cask "specwithcode" do
-  version "1.1.48"
-  sha256 "4fb2174642652ee6ed0f9491120695a5c1e9df6d41ee5eb5b7e524cfa10735bf"
+  version "1.1.49"
+  sha256 "0ec96cc91a20f276e120a34dc54ee4071a97cda82add9c15381472f56ca392cf"
 
   url "https://github.com/anton-abyzov/specwithcode/releases/download/v#{version}/SpecWithCode-#{version}-arm64.dmg",
       verified: "github.com/anton-abyzov/specwithcode/"
